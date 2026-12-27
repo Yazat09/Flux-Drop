@@ -1,0 +1,88 @@
+name: Build FluxDrop Installers (Win / Mac / Linux)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release version tag (e.g. v5.0.0)"
+        required: true
+        default: "v5.0.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Package installer
+        run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Upload built installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.AppImage
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release_files
+          merge-multiple: true
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish Release with Installers
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.value }}
+          name: FluxDrop ${{ steps.tag.outputs.value }}
+          body: |
+            ## FluxDrop ${{ steps.tag.outputs.value }} — Native Desktop Software
+            Created by **Yajat Bhavsar** (100% Electron / Node.js — zero Python required).
+
+            ### Download & Install
+            - **Windows Installer (Recommended):** Download `FluxDrop-Setup-5.0.0.exe` — full Setup Wizard with Desktop & Start Menu shortcuts and uninstaller.
+            - **Windows Portable:** Download `FluxDrop-Portable-5.0.0.exe` — run directly without installing.
+            - **macOS:** Download `FluxDrop-macOS-5.0.0.dmg` — open and drag **FluxDrop** into Applications.
+            - **Linux:** Download `FluxDrop-Linux-5.0.0.AppImage` — mark executable and run.
+            - **Phone (iPhone / iPad / Android):** Open FluxDrop on your computer and scan the QR code on the same Wi-Fi!
+          files: release_files/*

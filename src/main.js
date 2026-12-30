@@ -24,8 +24,8 @@ const ICON_PNG = path.join(__dirname, "..", "build", "icon.png");
 const ICON_ICO = path.join(__dirname, "..", "build", "icon.ico");
 
 const THEME_OVERLAY = {
-  midnight: { color: "#0f1322", symbolColor: "#f8fafc" },
-  aurora: { color: "#140f2d", symbolColor: "#f8fafc" },
+  midnight: { color: "#111318", symbolColor: "#f8fafc" },
+  slate: { color: "#181c24", symbolColor: "#f8fafc" },
   studio: { color: "#ffffff", symbolColor: "#0f172a" },
 };
 
@@ -97,8 +97,8 @@ function createWindow(url) {
     height: 790,
     minWidth: 880,
     minHeight: 620,
-    title: "FluxDrop — by Yajat Bhavsar",
-    backgroundColor: "#080a12",
+    title: "FluxDrop v6.0 — by Yajat Bhavsar",
+    backgroundColor: "#0b0d12",
     icon: fs.existsSync(isWin ? ICON_ICO : ICON_PNG) ? (isWin ? ICON_ICO : ICON_PNG) : undefined,
     show: false,
     autoHideMenuBar: true,
@@ -112,7 +112,7 @@ function createWindow(url) {
 
   if (isWin) {
     winOpts.titleBarStyle = "hidden";
-    winOpts.titleBarOverlay = { color: "#0f1322", symbolColor: "#f8fafc", height: 48 };
+    winOpts.titleBarOverlay = { color: "#111318", symbolColor: "#f8fafc", height: 48 };
   } else if (isMac) {
     winOpts.titleBarStyle = "hiddenInset";
   }
@@ -147,7 +147,7 @@ function createTray() {
     if (img.isEmpty()) return;
     const trayIcon = img.resize({ width: 16, height: 16 });
     tray = new Tray(trayIcon);
-    tray.setToolTip("FluxDrop — Instant Wi-Fi Transfer by Yajat Bhavsar");
+    tray.setToolTip("FluxDrop v6.0 — Instant Wi-Fi Transfer by Yajat Bhavsar");
 
     const buildMenu = () =>
       Menu.buildFromTemplate([
@@ -164,6 +164,12 @@ function createTray() {
           label: "Open Auto-Save Folder",
           click: () => {
             if (serverCtx) shell.openPath(serverCtx.state.saveDir);
+          },
+        },
+        {
+          label: "Open Wi-Fi Site in Browser",
+          click: () => {
+            if (serverCtx) shell.openExternal(serverCtx.state.hostUrl);
           },
         },
         {
@@ -191,7 +197,6 @@ function createTray() {
   } catch (e) {}
 }
 
-// Single-instance lock (just like commercial software!)
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -238,6 +243,16 @@ if (!gotLock) {
     ipcMain.handle("open-folder", async () => {
       if (serverCtx) await shell.openPath(serverCtx.state.saveDir);
       return true;
+    });
+    ipcMain.handle("open-external-url", async (_ev, targetUrl) => {
+      try {
+        const parsed = new URL(String(targetUrl || ""));
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          await shell.openExternal(parsed.toString());
+          return true;
+        }
+      } catch (e) {}
+      return false;
     });
     ipcMain.handle("reveal-file", async (_ev, fid) => {
       const item = serverCtx && serverCtx.state.getFile(fid);
